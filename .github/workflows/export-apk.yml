@@ -1,0 +1,45 @@
+name: Export APK to branch
+
+on:
+  push:
+    paths:
+      - '.github/workflows/export-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download built APK artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p /tmp/out
+          RUN_ID="${{ inputs.run_id }}"
+          if [ -z "$RUN_ID" ]; then RUN_ID=49826447117; fi
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n image-to-pdf-apk-1 -D /tmp/out
+          ls -lh /tmp/out
+          test -f /tmp/out/app-release.apk
+
+      - name: Push APK to apk branch
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan apk-pkg
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          mkdir -p pkg
+          cp /tmp/out/app-release.apk pkg/app-release.apk
+          sha256sum pkg/app-release.apk > pkg/app-release.apk.sha256
+          git add pkg
+          git commit -m "apk: 图片转PDF v1.0.0 (build 1, 2026-12-16)"
+          git push -f origin HEAD:refs/heads/apk
