@@ -1,0 +1,149 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+
+class ImagePreviewCard extends StatefulWidget {
+  final File image;
+  final int index;
+  final VoidCallback onDelete;
+  final VoidCallback onTap;
+  final VoidCallback onCrop;
+  final VoidCallback onEdit;
+
+  const ImagePreviewCard({
+    super.key,
+    required this.image,
+    required this.index,
+    required this.onDelete,
+    required this.onTap,
+    required this.onCrop,
+    required this.onEdit,
+  });
+
+  @override
+  State<ImagePreviewCard> createState() => _ImagePreviewCardState();
+}
+
+class _ImagePreviewCardState extends State<ImagePreviewCard> {
+  bool _isDeleting = false;
+
+  Future<void> _animateDelete() async {
+    if (_isDeleting) return;
+    setState(() => _isDeleting = true);
+    await Future<void>.delayed(const Duration(milliseconds: 180));
+    if (mounted) widget.onDelete();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Semantics(
+      label: '第 ${widget.index + 1} 页图片预览',
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.0, end: 1.0),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        builder: (context, progress, child) => FadeTransition(
+          opacity: AlwaysStoppedAnimation(progress),
+          child: AnimatedScale(
+            scale: _isDeleting ? 0.88 : 0.96 + 0.04 * progress,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeInCubic,
+            child: AnimatedOpacity(
+              opacity: _isDeleting ? 0 : 1,
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeIn,
+              child: child,
+            ),
+          ),
+        ),
+        child: Card(
+          elevation: 2,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          clipBehavior: Clip.antiAlias,
+          child: GridTile(
+            header: GridTileBar(
+              backgroundColor:
+                  colorScheme.surfaceContainerHighest.withValues(alpha: 0.7),
+              title: Text(
+                '第 ${widget.index + 1} 页',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: colorScheme.onSurface),
+                semanticsLabel: '页码：${widget.index + 1}',
+              ),
+            ),
+            footer: GridTileBar(
+              backgroundColor:
+                  colorScheme.surfaceContainerHighest.withValues(alpha: 0.7),
+              title: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _buildIconButton(
+                    icon: Icons.tune_outlined,
+                    onPressed: widget.onEdit,
+                    tooltip: '应用滤镜',
+                    semanticsLabel: '应用图片滤镜',
+                    color: colorScheme.secondary,
+                  ),
+                  _buildIconButton(
+                    icon: Icons.crop_outlined,
+                    onPressed: widget.onCrop,
+                    tooltip: '裁剪图片',
+                    semanticsLabel: '裁剪图片',
+                    color: colorScheme.primary,
+                  ),
+                  _buildIconButton(
+                    icon: Icons.delete_outline,
+                    onPressed: _animateDelete,
+                    tooltip: '删除图片',
+                    semanticsLabel: '删除图片',
+                    color: colorScheme.error,
+                  ),
+                ],
+              ),
+            ),
+            child: InkWell(
+              onTap: widget.onTap,
+              child: LayoutBuilder(
+                builder: (context, constraints) => Image.file(
+                  widget.image,
+                  fit: BoxFit.cover,
+                  cacheWidth: (constraints.maxWidth *
+                          MediaQuery.of(context).devicePixelRatio)
+                      .round(),
+                  semanticLabel: 'PDF 第 ${widget.index + 1} 页图片',
+                  errorBuilder: (_, __, ___) => const Center(
+                    child: Icon(Icons.broken_image_outlined),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Helper widget to create compact icon buttons
+  Widget _buildIconButton({
+    required IconData icon,
+    required VoidCallback onPressed,
+    String? tooltip,
+    String? semanticsLabel,
+    Color? color,
+  }) {
+    return Semantics(
+      label: semanticsLabel,
+      button: true,
+      child: IconButton(
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(),
+        iconSize: 20.0,
+        visualDensity: VisualDensity.compact,
+        icon: Icon(icon, color: color),
+        onPressed: _isDeleting ? null : onPressed,
+        tooltip: tooltip,
+      ),
+    );
+  }
+}

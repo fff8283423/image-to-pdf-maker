@@ -1,0 +1,52 @@
+name: paperwise_pdf_maker
+description: 图片转PDF：从相册选图或拍照，生成一个或多个 PDF。
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+  flutter: 3.32.8
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  image: ^4.1.7
+  # UI & Core
+  cupertino_icons: ^1.0.2
+  intl: ^0.19.0
+  flutter_riverpod: ^2.4.9 # State management
+  dartz: ^0.10.1 # Functional programming (Either pattern)
+  shared_preferences: ^2.2.2 # For saving settings and onboarding
+  flutter_animate: ^4.5.0 # For beautiful, simple animations
+
+  # Image & PDF Handling
+  image_picker: ^1.0.7
+  image_cropper: ^9.1.0
+  flutter_image_compress: ^2.0.4
+  pdf: ^3.10.7
+  path_provider: ^2.1.2
+  path: ^1.8.3
+  reorderable_grid_view: ^2.2.8
+  package_info_plus: ^8.3.0
+  camera: ^0.10.5+9
+  permission_handler: ^11.0.0 # For handling Android permissions
+  app_settings: ^5.1.1 # For opening app settings
+
+  # In-App PDF Viewer
+  pdfx: ^2.5.0
+
+  # Utilities
+  share_plus: ^7.2.1
+  open_filex: ^4.0.0 # Fallback/optional 'Open With' feature
+  logger: ^2.0.2+1
+  vector_math: ^2.1.4
+  device_info_plus: ^9.1.1 # For reliable Android version detection
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
