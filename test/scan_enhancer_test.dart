@@ -39,7 +39,14 @@ void main() {
 
     paintRect(20, 30, 60, 40, 70); // 左侧阴影区内的文字
     paintRect(160, 100, 215, 112, 80); // 右侧亮区内的文字
-    paintRect(100, 20, 220, 26, 200); // 浅灰色表格线
+    // 浅灰色表格线：按局部纸张亮度等比压暗，模拟印刷灰线
+    for (var y = 20; y <= 26; y++) {
+      for (var x = 100; x <= 220; x++) {
+        final base = 110 + 125 * x / (w - 1);
+        final v = (base * 0.72).round();
+        image.setPixelRgb(x, y, v, (v * 0.96).round(), (v * 0.82).round());
+      }
+    }
 
     final out = ScanEnhancer.enhance(image);
     expect(out.width, w);
