@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as path;
@@ -11,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'package:paperwise_pdf_maker/core/constants/app_constants.dart';
 import 'package:paperwise_pdf_maker/core/services/downloads_exporter.dart';
+import 'package:paperwise_pdf_maker/core/utils/scan_enhancer.dart';
 import 'package:paperwise_pdf_maker/features/library/data/services/library_paths.dart';
 import 'package:paperwise_pdf_maker/features/scan/domain/value_objects/page_size_mode.dart';
 import 'package:paperwise_pdf_maker/features/scan/domain/value_objects/pdf_output_mode.dart';
@@ -59,32 +61,27 @@ class PDFService {
     return imageDir.path;
   }
 
-  /// 对图片做 EXIF 方向校正、超大图降采样并统一转为 JPEG 字节。
-  Future<Uint8List> _prepareImageBytes(File image) async {
-    final raw = await image.readAsBytes();
+  /// 对图片做 EXIF 方向校正、超大图降采样、增强扫描处理并统一转为 JPEG 字节。
+  ///
+  /// 处理在后台 isolate 中完成，避免大图循环阻塞界面。
+  Future<Uint8List> _prepareImageBytes(
+    File image, {
+    ScanEnhanceMode enhanceMode = ScanEnhanceMode.enhanced,
+  }) async {
     try {
-      final decoded = img.decodeImage(raw);
-      if (decoded == null) return raw;
-      var processed = img.bakeOrientation(decoded);
-      final maxEdge = AppConstants.maxPdfImageEdge;
-      final longest = processed.width > processed.height
-          ? processed.width
-          : processed.height;
-      if (longest > maxEdge) {
-        final scale = maxEdge / longest;
-        final targetWidth = (processed.width * scale).round();
-        final targetHeight = (processed.height * scale).round();
-        processed = img.copyResize(
-          processed,
-          width: targetWidth,
-          height: targetHeight,
-          interpolation: img.Interpolation.linear,
-        );
-      }
-      return img.encodeJpg(processed, quality: 88);
+      final prepared = await compute(
+        _prepareImageBytesTask,
+        _PrepareImageArgs(
+          path: image.path,
+          maxEdge: AppConstants.maxPdfImageEdge,
+          enhanceMode: enhanceMode,
+        ),
+      );
+      if (prepared != null && prepared.isNotEmpty) return prepared;
+      return await image.readAsBytes();
     } catch (e) {
       debugPrint('图片预处理失败，使用原始字节: $e');
-      return raw;
+      return image.readAsBytes();
     }
   }
 
@@ -109,6 +106,7 @@ class PDFService {
   Future<Uint8List> buildPdfBytes(
     List<File> images, {
     PageSizeMode pageSizeMode = PageSizeMode.a4,
+    ScanEnhanceMode enhanceMode = ScanEnhanceMode.enhanced,
     void Function(String status, double? progress)? onProgress,
     double progressStart = 0,
     double progressSpan = 1,
@@ -117,7 +115,7 @@ class PDFService {
 
     for (var index = 0; index < images.length; index++) {
       final image = images[index];
-      final prepared = await _prepareImageBytes(image);
+      final prepared = await _prepareImageBytes(image, enhanceMode: enhanceMode);
       final pdfImage = pw.MemoryImage(prepared);
       final pageFormat = _formatFor(pageSizeMode, pdfImage);
 
@@ -187,6 +185,7 @@ class PDFService {
     required String baseName,
     required PdfOutputMode outputMode,
     PageSizeMode pageSizeMode = PageSizeMode.a4,
+    ScanEnhanceMode enhanceMode = ScanEnhanceMode.enhanced,
     String folderRelative = '',
     void Function(String status, double? progress)? onProgress,
   }) async {
@@ -205,6 +204,7 @@ class PDFService {
       builtBytes.add(await buildPdfBytes(
         images,
         pageSizeMode: pageSizeMode,
+        enhanceMode: enhanceMode,
         onProgress: onProgress,
       ));
     } else {
@@ -214,6 +214,7 @@ class PDFService {
         builtBytes.add(await buildPdfBytes(
           [images[i]],
           pageSizeMode: pageSizeMode,
+          enhanceMode: enhanceMode,
           onProgress: (status, progress) {
             onProgress?.call(
               '正在生成第 ${i + 1}/${images.length} 个 PDF…',
@@ -336,4 +337,43 @@ class PDFService {
       debugPrint('清理临时文件出错: $e');
     }
   }
+}
+
+
+class _PrepareImageArgs {
+  const _PrepareImageArgs({
+    required this.path,
+    required this.maxEdge,
+    required this.enhanceMode,
+  });
+
+  final String path;
+  final int maxEdge;
+  final ScanEnhanceMode enhanceMode;
+}
+
+/// 后台 isolate 入口：解码 → 方向校正 → 降采样 → 增强扫描 → JPEG。
+@pragma('vm:entry-point')
+Uint8List? _prepareImageBytesTask(_PrepareImageArgs args) {
+  final raw = File(args.path).readAsBytesSync();
+  final decoded = img.decodeImage(raw);
+  if (decoded == null) return null;
+
+  var processed = img.bakeOrientation(decoded);
+  final longest =
+      processed.width > processed.height ? processed.width : processed.height;
+  if (longest > args.maxEdge) {
+    final scale = args.maxEdge / longest;
+    processed = img.copyResize(
+      processed,
+      width: (processed.width * scale).round(),
+      height: (processed.height * scale).round(),
+      interpolation: img.Interpolation.linear,
+    );
+  }
+
+  if (args.enhanceMode == ScanEnhanceMode.enhanced) {
+    processed = ScanEnhancer.enhance(processed);
+  }
+  return img.encodeJpg(processed, quality: 88);
 }

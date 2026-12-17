@@ -33,18 +33,26 @@ jobs:
           cache: true
 
       - name: Install dependencies
-        run: flutter pub get
+        run: |
+          set -o pipefail
+          flutter pub get 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
 
       - name: Static analysis (non-blocking)
         continue-on-error: true
-        run: flutter analyze
+        run: |
+          set -o pipefail
+          flutter analyze 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
 
       - name: Unit tests (non-blocking)
         continue-on-error: true
-        run: flutter test
+        run: |
+          set -o pipefail
+          flutter test 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
 
       - name: Build release APK
-        run: flutter build apk --release
+        run: |
+          set -o pipefail
+          flutter build apk --release 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
 
       - name: Verify APK exists
         run: ls -lh build/app/outputs/flutter-apk/app-release.apk
@@ -55,6 +63,23 @@ jobs:
           name: image-to-pdf-apk-${{ github.run_number }}
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+      - name: Publish CI log on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          cd "$RUNNER_TEMP"
+          { cat ci.log 2>/dev/null || echo "no ci.log captured"; } > build.log
+          rm -rf logrepo && mkdir logrepo && cd logrepo
+          git init -q
+          git config user.name "ci-log"
+          git config user.email "ci-log@users.noreply.github.com"
+          cp ../build.log ./build.log
+          git add build.log
+          git commit -qm "ci log for run ${GITHUB_RUN_ID}"
+          GIT_TERMINAL_PROMPT=0 git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ci-log
 
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'

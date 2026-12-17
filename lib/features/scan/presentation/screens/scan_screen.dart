@@ -15,6 +15,7 @@ import 'package:paperwise_pdf_maker/core/commands/image_commands.dart';
 import 'package:paperwise_pdf_maker/core/constants/app_constants.dart';
 import 'package:paperwise_pdf_maker/core/utils/error_handler.dart';
 import 'package:paperwise_pdf_maker/core/utils/permission_handler.dart';
+import 'package:paperwise_pdf_maker/core/utils/scan_enhancer.dart';
 import 'package:paperwise_pdf_maker/features/settings/domain/value_objects/compression_level.dart';
 import 'package:paperwise_pdf_maker/features/settings/presentation/providers/settings_provider.dart';
 import 'package:paperwise_pdf_maker/features/scan/domain/value_objects/page_size_mode.dart';
@@ -43,6 +44,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   double? _processingProgress;
   PageSizeMode _pageSizeMode = PageSizeMode.a4;
   PdfOutputMode _outputMode = PdfOutputMode.single;
+  ScanEnhanceMode _enhanceMode = ScanEnhanceMode.enhanced;
   String _scanName = AppConstants.defaultScanName;
 
   @override
@@ -112,6 +114,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         onOutputModeChanged: (mode) {
           if (_outputMode != mode) {
             setState(() => _outputMode = mode);
+          }
+        },
+        enhanceMode: _enhanceMode,
+        onEnhanceModeChanged: (mode) {
+          if (_enhanceMode != mode) {
+            setState(() => _enhanceMode = mode);
           }
         },
         onAddImages: _showAddImageModal,
@@ -437,6 +445,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         baseName: baseName.isEmpty ? _defaultTimestampName() : baseName,
         outputMode: _outputMode,
         pageSizeMode: _pageSizeMode,
+        enhanceMode: _enhanceMode,
         folderRelative: ref.read(libraryProvider).saveFolderRelative,
         onProgress: (status, progress) {
           if (!mounted) return;
@@ -662,6 +671,8 @@ class _ScanBottomControls extends StatelessWidget {
   final bool isProcessing;
   final PdfOutputMode outputMode;
   final ValueChanged<PdfOutputMode> onOutputModeChanged;
+  final ScanEnhanceMode enhanceMode;
+  final ValueChanged<ScanEnhanceMode> onEnhanceModeChanged;
   final VoidCallback onAddImages;
   final VoidCallback onGeneratePdf;
 
@@ -670,6 +681,8 @@ class _ScanBottomControls extends StatelessWidget {
     required this.isProcessing,
     required this.outputMode,
     required this.onOutputModeChanged,
+    required this.enhanceMode,
+    required this.onEnhanceModeChanged,
     required this.onAddImages,
     required this.onGeneratePdf,
   });
@@ -719,6 +732,41 @@ class _ScanBottomControls extends StatelessWidget {
                           }
                         },
                 ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Text(
+                    '扫描效果',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SegmentedButton<ScanEnhanceMode>(
+                      showSelectedIcon: false,
+                      style: const ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      segments: ScanEnhanceMode.values
+                          .map((mode) => ButtonSegment<ScanEnhanceMode>(
+                                value: mode,
+                                label: Text(mode.displayName, maxLines: 1),
+                                tooltip: mode.description,
+                              ))
+                          .toList(),
+                      selected: {enhanceMode},
+                      onSelectionChanged: isProcessing
+                          ? null
+                          : (selection) {
+                              if (selection.isNotEmpty) {
+                                onEnhanceModeChanged(selection.first);
+                              }
+                            },
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 10),
               Row(

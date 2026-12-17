@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
+import 'package:paperwise_pdf_maker/core/utils/scan_enhancer.dart';
 import 'package:paperwise_pdf_maker/core/widgets/common_widgets.dart';
 
 enum ScanImageFilter { original, auto, grayscale, blackAndWhite, sharpen }
@@ -12,7 +13,7 @@ enum ScanImageFilter { original, auto, grayscale, blackAndWhite, sharpen }
 extension on ScanImageFilter {
   String get label => switch (this) {
         ScanImageFilter.original => '原图',
-        ScanImageFilter.auto => '自动',
+        ScanImageFilter.auto => '增强扫描',
         ScanImageFilter.grayscale => '灰度',
         ScanImageFilter.blackAndWhite => 'B/W',
         ScanImageFilter.sharpen => '锐化',
@@ -466,8 +467,9 @@ Uint8List _renderFilter(_FilterRequest request) {
     case ScanImageFilter.original:
       break;
     case ScanImageFilter.auto:
-      img.adjustColor(result, contrast: 1.12, saturation: 1.04, gamma: 0.96);
-      break;
+      return Uint8List.fromList(
+        img.encodeJpg(ScanEnhancer.enhance(source), quality: 95),
+      );
     case ScanImageFilter.grayscale:
       img.grayscale(result);
       break;
@@ -507,7 +509,7 @@ Uint8List _renderFilterWithFineTuning(_FilterWithFineTuningRequest request) {
   final source = request.maxWidth != null && decoded.width > request.maxWidth!
       ? img.copyResize(decoded, width: request.maxWidth)
       : decoded;
-  final result = source.clone();
+  var result = source.clone();
 
   // Apply fine-tuning adjustments
   img.adjustColor(
@@ -522,7 +524,7 @@ Uint8List _renderFilterWithFineTuning(_FilterWithFineTuningRequest request) {
     case ScanImageFilter.original:
       break;
     case ScanImageFilter.auto:
-      img.adjustColor(result, contrast: 1.12, saturation: 1.04, gamma: 0.96);
+      result = ScanEnhancer.enhance(result);
       break;
     case ScanImageFilter.grayscale:
       img.grayscale(result);
